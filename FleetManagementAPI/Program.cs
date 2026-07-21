@@ -18,55 +18,60 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
 
+builder.Services.AddEndpointsApiExplorer();
+
+builder.Services.AddSwaggerGen(options =>
+{
+    options.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "Fleet Management API",
+        Version = "v1",
+        Description = "Fleet Management System API"
+    });
+
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Name = "Authorization",
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        In = ParameterLocation.Header,
+        Description = "Enter JWT Token"
+    });
+
+    options.AddSecurityRequirement(new OpenApiSecurityRequirement
+    {
+        {
+            new OpenApiSecurityScheme
+            {
+                Reference = new OpenApiReference
+                {
+                    Type = ReferenceType.SecurityScheme,
+                    Id = "Bearer"
+                }
+            },
+            Array.Empty<string>()
+        }
+    });
+});
+
+// ======================================
 // Database
+// ======================================
+
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseMySql(
         builder.Configuration.GetConnectionString("DefaultConnection"),
-        ServerVersion.AutoDetect(builder.Configuration.GetConnectionString("DefaultConnection"))
+        ServerVersion.AutoDetect(
+            builder.Configuration.GetConnectionString("DefaultConnection"))
     ));
 
-// JWT Settings
+// ======================================
+// JWT
+// ======================================
+
 builder.Services.Configure<JwtSettings>(
     builder.Configuration.GetSection("Jwt"));
-
-// ======================================
-// Dependency Injection
-// ======================================
-
-// Authentication
-builder.Services.AddScoped<IUserRepository, UserRepository>();
-builder.Services.AddScoped<IAuthService, AuthService>();
-builder.Services.AddScoped<JwtService>();
-
-builder.Services.AddScoped<IMaintenanceRepository, MaintenanceRepository>();
-builder.Services.AddScoped<IMaintenanceService, MaintenanceService>();
-builder.Services.AddScoped<IAnalyticsService, AnalyticsService>();
-
-builder.Services.AddHttpClient<IRouteService, RouteService>();
-
-// Vehicle
-builder.Services.AddScoped<IVehicleRepository, VehicleRepository>();
-builder.Services.AddScoped<IVehicleService, VehicleService>();
-
-// Driver
-builder.Services.AddScoped<IDriverRepository, DriverRepository>();
-builder.Services.AddScoped<IDriverService, DriverService>();
-
-// Delivery
-builder.Services.AddScoped<IDeliveryRepository, DeliveryRepository>();
-builder.Services.AddScoped<IDeliveryService, DeliveryService>();
-builder.Services.AddHttpClient<IGeocodingService, GeocodingService>();
-builder.Services.AddScoped<ITrackingService, TrackingService>();
-builder.Services.AddScoped<IDashboardService, DashboardService>();
-
-builder.Services.AddScoped<IChatIntentService, ChatIntentService>();
-
-builder.Services.AddScoped<IChatService, ChatService>();
-
-
-// ======================================
-// JWT Authentication
-// ======================================
 
 builder.Services.AddAuthentication(options =>
 {
@@ -96,13 +101,11 @@ builder.Services.AddAuthentication(options =>
     {
         OnForbidden = async context =>
         {
-            context.Response.StatusCode = StatusCodes.Status403Forbidden;
-            context.Response.ContentType = "application/json";
-
+            context.Response.StatusCode = 403;
             await context.Response.WriteAsJsonAsync(new
             {
                 success = false,
-                message = "Access denied. Only Admin can perform this operation."
+                message = "Access denied."
             });
         },
 
@@ -110,21 +113,16 @@ builder.Services.AddAuthentication(options =>
         {
             context.HandleResponse();
 
-            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            context.Response.ContentType = "application/json";
+            context.Response.StatusCode = 401;
 
             await context.Response.WriteAsJsonAsync(new
             {
                 success = false,
-                message = "Unauthorized. Please login with a valid JWT token."
+                message = "Unauthorized."
             });
         }
     };
 });
-
-// ======================================
-// Authorization
-// ======================================
 
 builder.Services.AddAuthorization();
 
@@ -134,72 +132,82 @@ builder.Services.AddAuthorization();
 
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("ReactPolicy", policy =>
+    options.AddPolicy("AllowFrontend", policy =>
     {
-        policy.AllowAnyOrigin()
-              .AllowAnyHeader()
-              .AllowAnyMethod();
+        policy
+            .WithOrigins(
+                "https://fleet-management-system-69f61.web.app",
+                "http://localhost:5173"
+            )
+            .AllowAnyHeader()
+            .AllowAnyMethod();
     });
 });
 
 // ======================================
-// Swagger
+// Dependency Injection
 // ======================================
 
-builder.Services.AddEndpointsApiExplorer();
+// Authentication
+builder.Services.AddScoped<IUserRepository, UserRepository>();
+builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<JwtService>();
 
-builder.Services.AddSwaggerGen(options =>
-{
-    options.SwaggerDoc("v1", new OpenApiInfo
-    {
-        Title = "Fleet Management API",
-        Version = "v1",
-        Description = "Fleet Management System using ASP.NET Core Web API"
-    });
+// Vehicle
+builder.Services.AddScoped<IVehicleRepository, VehicleRepository>();
+builder.Services.AddScoped<IVehicleService, VehicleService>();
 
-    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
-    {
-        Name = "Authorization",
-        Type = SecuritySchemeType.Http,
-        Scheme = "bearer",
-        BearerFormat = "JWT",
-        In = ParameterLocation.Header,
-        Description = "Enter JWT Token as: Bearer {token}"
-    });
+// Driver
+builder.Services.AddScoped<IDriverRepository, DriverRepository>();
+builder.Services.AddScoped<IDriverService, DriverService>();
 
-    options.AddSecurityRequirement(new OpenApiSecurityRequirement
-    {
-        {
-            new OpenApiSecurityScheme
-            {
-                Reference = new OpenApiReference
-                {
-                    Type = ReferenceType.SecurityScheme,
-                    Id = "Bearer"
-                }
-            },
-            Array.Empty<string>()
-        }
-    });
-});
+// Delivery
+builder.Services.AddScoped<IDeliveryRepository, DeliveryRepository>();
+builder.Services.AddScoped<IDeliveryService, DeliveryService>();
+
+// Maintenance
+builder.Services.AddScoped<IMaintenanceRepository, MaintenanceRepository>();
+builder.Services.AddScoped<IMaintenanceService, MaintenanceService>();
+
+// Dashboard
+builder.Services.AddScoped<IDashboardService, DashboardService>();
+
+// Analytics
+builder.Services.AddScoped<IAnalyticsService, AnalyticsService>();
+
+// Tracking
+builder.Services.AddScoped<ITrackingService, TrackingService>();
+
+// Chat
+builder.Services.AddScoped<IChatIntentService, ChatIntentService>();
+builder.Services.AddScoped<IChatService, ChatService>();
+
+// Route
+builder.Services.AddHttpClient<IRouteService, RouteService>();
+
+// Geocoding
+builder.Services.AddHttpClient<IGeocodingService, GeocodingService>();
+
+// ======================================
+// Build App
+// ======================================
 
 var app = builder.Build();
 
 // ======================================
-// Configure Middleware
+// Middleware
 // ======================================
 
-if (app.Environment.IsDevelopment())
-{
-    app.UseSwagger();
-    app.UseSwaggerUI();
-}
+// Swagger in Development & Production
+app.UseSwagger();
+app.UseSwaggerUI();
 
 app.UseHttpsRedirection();
 
-app.UseCors("ReactPolicy");
+app.UseCors("AllowFrontend");
 
 app.UseAuthentication();
+
 app.UseAuthorization();
 
 app.MapControllers();
@@ -211,7 +219,10 @@ app.MapControllers();
 using (var scope = app.Services.CreateScope())
 {
     var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
     await DbInitializer.SeedAdminAsync(context);
 }
+
+// ======================================
 
 app.Run();
